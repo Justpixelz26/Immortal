@@ -89,9 +89,11 @@ Binding plan: `docs/ARCHITECTURE.md`. Summary of what exists:
   pure modules (`create/publish.ts`, `association.ts`, `verify.ts`) to real services.
 - `packages/resurrect/` — Agent DNA v2 (canonical bytes, fingerprint, validation, secret scan, legacy 1.0
   import, inscription retrieval with txid + BIP-341 proof, `buildSystemPrompt`). Zero dependencies.
-- `src/client/` → `dist/vendor/` browser bundles (esbuild). `dist/app.js` and `dist/integration.js` are
-  not wired to them yet.
-- `supabase/migrations/` — 0001/0002 are live; 0003 (associations, research tables) must be reviewed and
-  applied before publish/associate run against Supabase.
+- `src/client/` → `dist/vendor/` browser bundles (esbuild), loaded on demand by `dist/integration.js`,
+  which `dist/app.js` uses for every real feature.
+- `supabase/migrations/` — 0001–0003 are live; 0004 (pg_cron schedule) is applied only once production
+  serves the API.
+- `lib/agents/` — Genesis, Oracle, Atlas data adapters and read-only chat tools; `api/research/*`,
+  `api/webhooks/helius.ts`, `api/cron/[job].ts`.
 - Tests: `npm test`. Never weaken the security fixes recorded in tests (commitment proof, txid check,
   keypair/BIP-39 blocking, strict base64, prompt fence, budget reservation, pinned signing domain).

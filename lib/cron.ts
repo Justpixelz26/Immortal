@@ -6,11 +6,14 @@ import "./server-only.js";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { listPendingPreservation } from "./db.js";
 import { verifyAgentInscription, type VerifyDeps } from "./verify.js";
+import { RETENTION } from "./agents/config.js";
+import type { ResearchStore } from "./agents/store.js";
 
 export const CRON_JOBS = {
-  "genesis-indexer": { every: "1 min", implemented: false },
-  "oracle-snapshot": { every: "5 min", implemented: false },
+  "genesis-indexer": { every: "1 min", implemented: true },
+  "oracle-snapshot": { every: "5 min", implemented: true },
   "reverify-pending": { every: "10 min", implemented: true },
+  prune: { every: "1 hour", implemented: true },
 } as const;
 export type CronJob = keyof typeof CRON_JOBS;
 
@@ -43,4 +46,18 @@ export async function reverifyPending(deps: VerifyDeps & { listPending?: typeof 
     }
   }
   return { checked: pending.length, outcomes };
+}
+
+/** Deletes research items older than each founding agent's retention (lib/agents/config.ts RETENTION). */
+export async function pruneResearch(store: Pick<ResearchStore, "prune">): Promise<{ deleted: Record<string, number>; retention: typeof RETENTION; errors: string[] }> {
+  const deleted: Record<string, number> = {};
+  const errors: string[] = [];
+  for (const [agent, interval] of Object.entries(RETENTION)) {
+    try {
+      deleted[agent] = store.prune ? await store.prune(agent, interval) : 0;
+    } catch (e) {
+      errors.push(`${agent}: ${(e as Error).message.slice(0, 200)}`);
+    }
+  }
+  return { deleted, retention: RETENTION, errors };
 }

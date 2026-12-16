@@ -14,6 +14,18 @@
     },
     "api/token/launch-tx.ts": {
       "maxDuration": 20
+    },
+    "api/cron/[job].ts": {
+      "maxDuration": 60
+    },
+    "api/research/atlas.ts": {
+      "maxDuration": 60
+    },
+    "api/webhooks/helius.ts": {
+      "maxDuration": 10
+    },
+    "api/agents/[slug]/verify.ts": {
+      "maxDuration": 30
     }
   },
   "headers": [

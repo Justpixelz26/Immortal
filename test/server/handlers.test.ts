@@ -178,14 +178,12 @@ describe("handler smoke test (dev store, mocked network)", () => {
     expect(await served.json()).toMatchObject({ name: "Archive", symbol: "ARC" });
   });
 
-  it("cron: bearer secret required; unimplemented jobs say so; reverify-pending runs", async () => {
+  it("cron: bearer secret required; unknown jobs 404; reverify-pending runs", async () => {
     const { POST } = await import("../../api/cron/[job].js");
     expect((await POST(req("/api/cron/reverify-pending", { method: "POST" }))).status).toBe(401);
     expect((await POST(req("/api/cron/reverify-pending", { method: "POST", headers: { authorization: "Bearer wrong" } }))).status).toBe(401);
     const auth = { authorization: `Bearer ${CRON}` };
     expect((await POST(req("/api/cron/unknown", { method: "POST", headers: auth }))).status).toBe(404);
-    const g = await POST(req("/api/cron/genesis-indexer", { method: "POST", headers: auth }));
-    expect(g.status).toBe(501);
     const r = await POST(req("/api/cron/reverify-pending", { method: "POST", headers: auth }));
     expect(await r.json()).toMatchObject({ job: "reverify-pending", ok: true, checked: 0 });
   });

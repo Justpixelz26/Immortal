@@ -60,9 +60,24 @@ export const EnvSchema = z.object({
     .refine((n) => Number.isFinite(n) && n >= 0 && n <= 1000, { message: "CHAT_DAILY_BUDGET_USD must be a number from 0 to 1000" }),
   // Scheduling (Supabase pg_cron + pg_net call /api/cron/<job> with this bearer token).
   CRON_SECRET: optStr.refine((v) => v === "" || v.length >= 24, { message: "CRON_SECRET must be at least 24 characters" }),
-  // Oracle X/Twitter data through a third-party provider (later phase; off until set).
+  // Oracle X/Twitter data through TwitterAPI.io (off until a key is set). X_PROVIDER_API_KEY is accepted as an alias.
+  TWITTERAPI_IO_KEY: optStr,
   X_PROVIDER: optStr,
   X_PROVIDER_API_KEY: optStr,
+  ORACLE_SOCIAL_QUERIES_PER_RUN: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? 1 : Number(v)))
+    .refine((n) => Number.isInteger(n) && n >= 0 && n <= 5, { message: "ORACLE_SOCIAL_QUERIES_PER_RUN must be an integer from 0 to 5" }),
+  // Genesis: Helius webhook shared secret (sent by Helius as the Authorization header) and rules (JSON, see lib/agents/config.ts).
+  HELIUS_WEBHOOK_AUTH: optStr.refine((v) => v === "" || v.length >= 24, { message: "HELIUS_WEBHOOK_AUTH must be at least 24 characters" }),
+  GENESIS_RULES: optStr,
+  // Atlas: wallet investigations per UTC day across the deployment (each costs Helius Wallet API credits).
+  ATLAS_DAILY_LIMIT: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? 40 : Number(v)))
+    .refine((n) => Number.isInteger(n) && n >= 0 && n <= 10_000, { message: "ATLAS_DAILY_LIMIT must be an integer from 0 to 10000" }),
   // Platform (set by Vercel).
   VERCEL: optStr,
   VERCEL_ENV: optStr,
@@ -112,7 +127,13 @@ export function serverEnv() {
     esplora: { mainnet: e.BTC_ESPLORA_MAINNET, signet: e.BTC_ESPLORA_SIGNET, testnet4: e.BTC_ESPLORA_TESTNET4 } as Record<BtcNet, string>,
     ordMainnet: e.ORD_SERVER_MAINNET,
     cronSecret: e.CRON_SECRET,
-    xProvider: e.X_PROVIDER && e.X_PROVIDER_API_KEY ? e.X_PROVIDER : "",
+    /** TwitterAPI.io key for Oracle social search (TWITTERAPI_IO_KEY, or the generic X_PROVIDER_API_KEY). */
+    twitterApiKey: e.TWITTERAPI_IO_KEY || (e.X_PROVIDER === "" || /twitterapi/i.test(e.X_PROVIDER) ? e.X_PROVIDER_API_KEY : ""),
+    xProvider: e.TWITTERAPI_IO_KEY || (e.X_PROVIDER_API_KEY && (e.X_PROVIDER === "" || /twitterapi/i.test(e.X_PROVIDER))) ? "twitterapi.io" : "",
+    oracleSocialQueriesPerRun: e.ORACLE_SOCIAL_QUERIES_PER_RUN,
+    heliusWebhookAuth: e.HELIUS_WEBHOOK_AUTH,
+    genesisRulesJson: e.GENESIS_RULES,
+    atlasDailyLimit: e.ATLAS_DAILY_LIMIT,
     production: isProduction(e),
     vercel: e.VERCEL === "1",
     oidc: !!e.VERCEL_OIDC_TOKEN,

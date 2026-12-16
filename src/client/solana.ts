@@ -4,3 +4,4 @@
  * with a mint keypair generated in the browser, and asks the user's wallet to sign and pay.
  */
 export * from "./pump-client.js";
+export * from "./sol-wallet.js";

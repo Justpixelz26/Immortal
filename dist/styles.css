@@ -6,3 +6,18 @@
 
 /* Preserve the approved amber glass identities without the old scenic-photo tint. */
 .avatar[src="assets/genesis.webp"],.avatar[src="assets/oracle.webp"],.avatar[src="assets/atlas.webp"],.profile-top img[src="assets/genesis.webp"],.profile-top img[src="assets/oracle.webp"],.profile-top img[src="assets/atlas.webp"]{filter:none}
+
+/* Backend wiring additions (wallet control, chat transcript). Same tokens and type as the nav and panels. */
+.nav-wallet{border:0;background:transparent;color:inherit;padding:10px 0;font-size:14px;transition:opacity .2s;white-space:nowrap}
+.nav-wallet:hover{opacity:.75}
+.wallet-list{display:grid;gap:10px;margin-top:22px}
+.wallet-list .button img{width:20px;height:20px;border-radius:4px}
+.chat-log{display:grid;gap:12px;margin:0 0 18px;max-height:420px;overflow:auto}
+.chat-log:empty{display:none}
+.chat-msg{padding:13px 16px;border:1px solid var(--line);border-radius:4px;background:var(--ivory);font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.chat-msg.user{background:#e9e1d2;border-color:#d6cbb9}
+.chat-msg .agent-meta{display:block;margin-bottom:6px}
+.chat-text{white-space:pre-wrap}
+.status .text-link{font-size:inherit}
+@media(max-width:600px){.nav-wallet{text-align:left}}
+.app-panel .steps+.status{margin-top:12px}

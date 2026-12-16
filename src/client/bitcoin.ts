@@ -4,3 +4,6 @@
  */
 export * from "./btc-client.js";
 export * from "./btc-wallets.js";
+import { hex as scureHex } from "@scure/base";
+/** Ephemeral reveal key from its saved hex form (resume path). */
+export const fromHexKey = (h: string): Uint8Array => scureHex.decode(h);

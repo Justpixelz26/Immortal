@@ -1,12 +1,14 @@
 import "./server-only.js";
 import { z } from "zod";
-import { streamText } from "ai";
+import { streamText, isStepCount, type ToolSet } from "ai";
 import { createGateway } from "@ai-sdk/gateway";
 import { buildSystemPrompt, validateDna, type AgentDNA } from "./resurrect.js";
 import { getAgent, rateHit, reserveInference, settleInference, DbUnavailable } from "./db.js";
 import { serverEnv, chatConfigured } from "./env.js";
-import { fail, limited, sameOrigin, readBody, BodyTooLarge } from "./http.js";
+import { fail, limited, sameOrigin, readBody, BodyTooLarge, clientKey } from "./http.js";
 import { ALLOWED_MODELS, type AllowedModel } from "./models.js";
+import { foundingBySlug, foundingByIdentity, FOUNDING_LABEL } from "./agents/founding.js";
+import { foundingTools, foundingSystemPrompt, MAX_STEPS, TOOL_OUTPUT_MAX_CHARS, MAX_TOOL_CALLS } from "./agents/tools.js";
 
 /** Hosted chat limits. Shared by the route, the UI copy and the tests. */
 export const CHAT_LIMITS = {
@@ -79,6 +81,17 @@ export function worstCaseUsd(model: AllowedModel, inputChars: number, maxOutputT
   return costUsd(model, Math.max(0, Math.ceil(inputChars)), Math.max(0, maxOutputTokens));
 }
 
+/**
+ * Worst case for a tool-using reply: every step re-sends the prompt plus all tool output so far
+ * (each tool result is capped at TOOL_OUTPUT_MAX_CHARS, at most MAX_TOOL_CALLS of them) and may
+ * produce the full output allowance.
+ */
+export function toolWorstCaseUsd(model: AllowedModel, inputChars: number, maxOutputTokens: number, steps: number, tools: boolean): number {
+  if (!tools || steps <= 1) return worstCaseUsd(model, inputChars, maxOutputTokens);
+  const perStepInput = inputChars + MAX_TOOL_CALLS * (TOOL_OUTPUT_MAX_CHARS + 2000) + steps * maxOutputTokens * 4;
+  return costUsd(model, steps * perStepInput, steps * maxOutputTokens);
+}
+
 export const BUDGET_SPENT_MESSAGE = "Chat is paused for today: this deployment has used its daily inference budget. It resets at midnight UTC.";
 export const BUDGET_UNKNOWN_MESSAGE = "Chat is paused because today's spending could not be checked.";
 
@@ -98,11 +111,15 @@ export async function streamMetered(p: {
   maxOutputTokens: number;
   headers: Record<string, string>;
   label: string;
+  /** Read-only tools (founding agents). With tools, up to `maxSteps` model calls run per reply. */
+  tools?: ToolSet;
+  maxSteps?: number;
 }): Promise<Response> {
   const inputChars = p.system.length + p.messages.reduce((n, m) => n + m.content.length, 0);
+  const steps = p.tools ? Math.max(1, p.maxSteps ?? MAX_STEPS) : 1;
   let reservation: number | null;
   try {
-    reservation = await reserveInference(p.slug, p.model.id, worstCaseUsd(p.model, inputChars, p.maxOutputTokens), serverEnv().chatDailyBudgetUsd);
+    reservation = await reserveInference(p.slug, p.model.id, toolWorstCaseUsd(p.model, inputChars, p.maxOutputTokens, steps, !!p.tools), serverEnv().chatDailyBudgetUsd);
   } catch (e) {
     if (e instanceof DbUnavailable) throw e;
     console.error(`${p.label}: could not reserve budget`, e);
@@ -134,6 +151,7 @@ export async function streamMetered(p: {
       messages: p.messages,
       temperature: p.temperature,
       maxOutputTokens: p.maxOutputTokens,
+      ...(p.tools ? { tools: p.tools, stopWhen: isStepCount(steps) } : {}),
       abortSignal: p.req.signal,
       maxRetries: 1,
       onChunk: ({ chunk }) => {
@@ -184,28 +202,39 @@ export async function handleChat(req: Request, slug: string): Promise<Response> 
     if (perDay) return fail("You have reached today's message limit. Try again tomorrow.", 429);
 
     const agent = await getAgent(slug);
-    if (!agent) return fail("Agent not found.", 404);
-    if (!agent.chatEnabled) return fail("Chat is turned off for this agent.", 503, { unavailable: true });
+    const founding = foundingBySlug(slug);
+    if (!agent && !founding) return fail("Agent not found.", 404);
+    if (agent && !agent.chatEnabled) return fail("Chat is turned off for this agent.", 503, { unavailable: true });
+    const name = agent?.name ?? founding!.dna.name;
+    const budgetSlug = agent?.slug ?? founding!.slug;
 
-    if (!(await rateHit(`chat-agent-min:${agent.slug}`, 60, CHAT_LIMITS.agentPerMinute)))
-      return fail(`${agent.name} is answering a lot of people right now. Try again in a minute.`, 429);
-    if (!(await rateHit(`chat-agent-day:${agent.slug}`, 86_400, CHAT_LIMITS.agentPerDay)))
-      return fail(`${agent.name} has reached today's message limit.`, 429);
+    if (!(await rateHit(`chat-agent-min:${budgetSlug}`, 60, CHAT_LIMITS.agentPerMinute)))
+      return fail(`${name} is answering a lot of people right now. Try again in a minute.`, 429);
+    if (!(await rateHit(`chat-agent-day:${budgetSlug}`, 86_400, CHAT_LIMITS.agentPerDay)))
+      return fail(`${name} has reached today's message limit.`, 429);
 
-    const dna = parseDna(agent.dnaCanonical);
+    // A registry agent speaks from its stored DNA. A founding agent that is not yet published speaks
+    // from its canonical founding DNA and is labelled as such.
+    const dna = agent ? parseDna(agent.dnaCanonical) : founding!.dna;
     if (!dna) return fail("This agent's stored DNA could not be read, so it cannot speak.", 500);
+    // Research tools only for the founding identities themselves (matched by identityId, not by name or slug).
+    const tooled = agent ? foundingByIdentity(dna.identityId) : founding;
 
     const model = pickModel(dna.model.preferred);
+    const headers: Record<string, string> = { "x-immortal-model": model.id, "x-immortal-model-label": model.label };
+    if (!agent) headers["x-immortal-founding"] = FOUNDING_LABEL;
+    if (tooled) headers["x-immortal-tools"] = "read-only";
     return await streamMetered({
       req,
-      slug: agent.slug,
+      slug: budgetSlug,
       model,
-      system: buildSystemPrompt(dna, "IMMORTAL"),
+      system: tooled ? foundingSystemPrompt(dna, tooled.slug, !!agent && agent.preservation === "preserved") : buildSystemPrompt(dna, "IMMORTAL"),
       messages: parsed.data.messages,
       temperature: dna.model.temperature,
       maxOutputTokens: Math.min(dna.model.maxOutputTokens, CHAT_LIMITS.maxOutputTokens),
-      headers: { "x-immortal-model": model.id, "x-immortal-model-label": model.label },
+      headers,
       label: "chat",
+      ...(tooled ? { tools: foundingTools(tooled.slug, { client: clientKey(req) }), maxSteps: MAX_STEPS } : {}),
     });
   } catch (e) {
     if (e instanceof DbUnavailable) return fail("The IMMORTAL registry is not configured on this deployment.", 503);
