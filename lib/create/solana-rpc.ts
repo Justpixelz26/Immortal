@@ -79,7 +79,7 @@ export function rpcClient(endpoint: string, f: FetchLike = fetch, timeoutMs = 80
       return call("getSignaturesForAddress", [address, { limit: opts.limit ?? 1000, before: opts.before, commitment: "confirmed" }]);
     },
     getTransaction(signature) {
-      return call("getTransaction", [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
+      return call("getTransaction", [signature, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 1 }]);
     },
   };
 }
