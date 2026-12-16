@@ -59,9 +59,9 @@ export function foundingTools(slug: FoundingSlug, ctx: ToolContext): ToolSet {
   if (slug === "genesis")
     return {
       genesis_recentLaunches: tool({
-        description: "Recent Pump.fun launches Genesis indexed, with bonding-curve research and rule results when available. Stored data; each item has source and observedAt.",
-        inputSchema: z.object({ limit: z.number().int().min(1).max(20).default(10), passedOnly: z.boolean().default(false).describe("Only launches that passed every Genesis rule") }),
-        execute: ({ limit, passedOnly }) => guarded(() => (sv.recentLaunches ?? recentLaunches)(store, { limit, passedOnly }).then((launches) => ({ launches, count: launches.length }))),
+        description: "Recent Pump.fun launches that Genesis checked and that reached at least 10 transactions and a $3,000 market cap, with market cap, transaction count, bonding curve and holder research. Stored data; each item has source and observedAt.",
+        inputSchema: z.object({ limit: z.number().int().min(1).max(20).default(10) }),
+        execute: ({ limit }) => guarded(() => (sv.recentLaunches ?? recentLaunches)(store, { limit }).then((launches) => ({ launches, count: launches.length }))),
       }),
       genesis_inspectToken: tool({
         description: "Live read of one Solana token mint: Pump bonding curve state, largest token accounts and indexer market data.",

@@ -81,9 +81,10 @@ describe("Genesis enrichment and rules", () => {
     expect(progressPct(0n, true)).toBe(100);
   });
 
-  it("enriches with curve state and holder concentration excluding the curve account", async () => {
+  it("enriches with curve state, activity, USD market cap and holder concentration excluding the curve account", async () => {
     const f = fixture(5, T - 600);
     const { rpc, calls } = mockRpc({
+      sigs: Array.from({ length: 12 }, (_, i) => ({ signature: `s${i}`, err: i === 0 ? { x: 1 } : null, blockTime: T })),
       accounts: {
         [bondingCurveAddress(f.mint)]: { owner: PUMP_PROGRAM, data: curveData({ realToken: INITIAL_REAL_TOKEN_RESERVES / 4n, realSol: 40_000_000_000n, creator: f.creator }) },
         [f.mint]: { owner: TOKEN_PROGRAM, data: mintData(1_000_000_000_000_000n) },
@@ -96,13 +97,35 @@ describe("Genesis enrichment and rules", () => {
         ],
       },
     });
-    const { results, rpcCalls } = await enrich([{ mint: f.mint, associatedBondingCurve: f.ata }], rpc, GenesisRulesSchema.parse({ minCurveProgressPct: 50, maxTop10HolderPct: 20 }));
-    expect(rpcCalls).toBe(2);
-    expect(calls).toEqual(["getMultipleAccounts", "getTokenLargestAccounts"]);
+    const { results, rpcCalls } = await enrich([{ mint: f.mint, associatedBondingCurve: f.ata }], rpc, GenesisRulesSchema.parse({ minCurveProgressPct: 50, maxTop10HolderPct: 20 }), { usd: 200, source: "test" });
+    expect(rpcCalls).toBe(3);
+    expect(calls).toEqual(["getMultipleAccounts", `getSignaturesForAddress:${bondingCurveAddress(f.mint)}:25`, "getTokenLargestAccounts"]);
     const e = results[0];
+    expect(e.activity).toMatchObject({ transactions: 11, solUsd: 200 });
+    expect(e.activity.marketCapUsd).toBe(Math.round(e.curve.marketCapSol! * 200));
+    expect(e.activity.marketCapUsd!).toBeGreaterThan(3000);
     expect(e.curve).toMatchObject({ found: true, complete: false, progressPct: 75, realSolReserves: 40 });
     expect(e.holders).toMatchObject({ top10Pct: 35, top10PctExcludingCurve: 15 });
     expect(e.rules.passed).toBe(true);
+    expect(e.rules.checks.map((c) => c.rule)).toEqual(["minTransactions", "minMarketCapUsd", "minCurveProgressPct", "maxTop10HolderPct"]);
+  });
+
+  it("does not qualify (or read holders) with too few transactions, too small a market cap, or no SOL price", async () => {
+    const f = fixture(6, T - 600);
+    const accounts = { [bondingCurveAddress(f.mint)]: { owner: PUMP_PROGRAM, data: curveData({ realToken: INITIAL_REAL_TOKEN_RESERVES / 4n, realSol: 40_000_000_000n, creator: f.creator }) } };
+    const few = mockRpc({ accounts, sigs: Array.from({ length: 9 }, (_, i) => ({ signature: `s${i}`, err: null, blockTime: T })) });
+    const a = (await enrich([{ mint: f.mint }], few.rpc, rules, { usd: 200, source: "test" })).results[0];
+    expect(a.activity.transactions).toBe(9);
+    expect(a.rules.passed).toBe(false);
+    expect(a.holders).toBeNull();
+    expect(few.calls).not.toContain("getTokenLargestAccounts");
+    const many = mockRpc({ accounts, sigs: Array.from({ length: 30 }, (_, i) => ({ signature: `s${i}`, err: null, blockTime: T })) });
+    const b = (await enrich([{ mint: f.mint }], many.rpc, GenesisRulesSchema.parse({ minMarketCapUsd: 1e12 }), { usd: 200, source: "test" })).results[0];
+    expect(b.rules.checks.find((c) => c.rule === "minMarketCapUsd")!.pass).toBe(false);
+    const c = (await enrich([{ mint: f.mint }], many.rpc, rules, null)).results[0];
+    expect(c.activity.marketCapUsd).toBeNull();
+    expect(c.rules.passed).toBe(false);
+    expect(c.errors.join(" ")).toMatch(/SOL\/USD/);
   });
 
   it("GENESIS_RULES validates JSON strictly", () => {
@@ -125,7 +148,8 @@ describe("genesis-indexer", () => {
       txs: Object.fromEntries(fresh.map((f) => [f.sig, rawTx(f)])),
       accounts: { [bondingCurveAddress(old.mint)]: { owner: PUMP_PROGRAM, data: curveData({ realToken: INITIAL_REAL_TOKEN_RESERVES, realSol: 0n, creator: old.creator }) } },
     });
-    const r = await runGenesisIndexer({ rpc, store, rules: GenesisRulesSchema.parse({ maxTransactionsPerRun: 3 }), now: () => NOW });
+    const solUsd = async () => ({ usd: 200, source: "test" });
+    const r = await runGenesisIndexer({ rpc, store, rules: GenesisRulesSchema.parse({ maxTransactionsPerRun: 3 }), now: () => NOW, solUsd });
     expect(calls[0]).toBe(`getSignaturesForAddress:${PUMP_MINT_AUTHORITY}:25`);
     expect(calls.filter((c) => c === "getTransaction")).toHaveLength(3);
     expect(r).toMatchObject({ signaturesSeen: 9, newTransactions: 3, creates: 3, stored: 3, enriched: 1, passed: 0 });
@@ -134,18 +158,33 @@ describe("genesis-indexer", () => {
     const launches = store.items.filter((i) => i.kind === "genesis.launch");
     expect(launches).toHaveLength(4);
     for (const l of launches) expect(l.source).toBeTruthy();
-    const upd = store.items.find((i) => i.kind === "genesis.update")!;
+    // The curve has no trades: stored as a failed check (not in the public feed), no holder read.
+    expect(store.items.find((i) => i.kind === "genesis.update")).toBeUndefined();
+    const upd = store.items.find((i) => i.kind === "genesis.check")!;
     expect(upd.subject).toBe(old.mint);
     expect(upd.observedAt).toBe(NOW.toISOString());
-    expect((upd.payload as { rules: { checks: { rule: string; pass: boolean }[] } }).rules.checks.find((c) => c.rule === "maxTop10HolderPct")!.pass).toBe(false);
+    expect((upd.payload as { rules: { checks: { rule: string; pass: boolean }[] } }).rules.checks.find((c) => c.rule === "minTransactions")!.pass).toBe(false);
+    expect(calls).not.toContain("getTokenLargestAccounts");
 
-    // Second run: nothing new to read, nothing left to enrich.
-    const again = await runGenesisIndexer({ rpc, store, rules: GenesisRulesSchema.parse({ maxTransactionsPerRun: 3 }), now: () => NOW });
+    // Second run at the same time: the failed launch is not rechecked before recheckMinutes.
+    const again = await runGenesisIndexer({ rpc, store, rules: GenesisRulesSchema.parse({ maxTransactionsPerRun: 3 }), now: () => NOW, solUsd });
     expect(again.newTransactions).toBe(3); // the 5 unread ones remain, 3 more are read
-    expect(again.enriched).toBe(0);
+    expect(again.enriched).toBe(2); // two newly read launches are already 2+ minutes old; the failed one is not rechecked yet
+    expect(store.items.filter((i) => i.kind === "genesis.check" && i.subject === old.mint)).toHaveLength(1);
+    expect(await recentLaunches(store, { limit: 50 })).toEqual([]);
 
+    // Ten minutes later it is rechecked; now it has trades and qualifies, and appears in the feed.
+    const LATER = new Date(NOW.getTime() + 10 * 60_000);
+    const busy = mockRpc({
+      sigs: Array.from({ length: 15 }, (_, i) => ({ signature: `t${i}`, err: null, blockTime: T })),
+      accounts: { [bondingCurveAddress(old.mint)]: { owner: PUMP_PROGRAM, data: curveData({ realToken: INITIAL_REAL_TOKEN_RESERVES / 4n, realSol: 40_000_000_000n, creator: old.creator }) } },
+    });
+    const third = await runGenesisIndexer({ rpc: busy.rpc, store, rules: GenesisRulesSchema.parse({ maxTransactionsPerRun: 0 }), now: () => LATER, solUsd });
+    expect(third.passed).toBeGreaterThanOrEqual(1);
     const view = await recentLaunches(store, { limit: 50 });
-    expect(view.find((v) => v.mint === old.mint)!.research).toMatchObject({ source: expect.any(String), observedAt: NOW.toISOString() });
+    const v = view.find((x) => x.mint === old.mint)!;
+    expect(v.research).toMatchObject({ source: expect.stringMatching(/test/), observedAt: LATER.toISOString(), activity: { transactions: 15 } });
+    expect(v.symbol).toBe(createsFromRawTx(rawTx(old))[0].symbol);
   });
 
   it("reports RPC failures without throwing", async () => {

@@ -7,25 +7,30 @@ import { EnvError, serverEnv } from "../env.js";
  * optional and falls back to the defaults below. The caps keep Helius free-plan credit use modest:
  * with the defaults one genesis-indexer run makes at most
  *   1 getSignaturesForAddress + maxTransactionsPerRun getTransaction
- *   + 1 getMultipleAccounts + maxEnrichPerRun getTokenLargestAccounts
- * = 11 RPC calls per minute (about 16k per day).
+ *   + 1 getMultipleAccounts + maxEnrichPerRun getSignaturesForAddress (curve activity)
+ *   + getTokenLargestAccounts for qualifying launches only
+ * = at most ~23 RPC calls per minute, usually fewer.
  */
 export const GenesisRulesSchema = z
   .object({
-    // Rules (evaluated on each enriched launch; a launch "passes" when every rule passes).
+    // Qualification: Genesis only lists launches with real activity.
+    minTransactions: z.number().int().min(1).max(100).default(10),
+    minMarketCapUsd: z.number().min(0).default(3000),
+    // Optional extra rules; each is only checked when set away from its default.
     minCurveProgressPct: z.number().min(0).max(100).default(0),
     maxCurveProgressPct: z.number().min(0).max(100).default(100),
-    maxTop10HolderPct: z.number().min(0).max(100).default(60),
+    maxTop10HolderPct: z.number().min(0).max(100).default(100),
     minRealSolReserves: z.number().min(0).default(0),
     excludeCompleted: z.boolean().default(false),
     // Budget caps.
     signaturesPerRun: z.number().int().min(1).max(100).default(25),
     maxTransactionsPerRun: z.number().int().min(0).max(25).default(5),
-    maxEnrichPerRun: z.number().int().min(0).max(20).default(4),
+    maxEnrichPerRun: z.number().int().min(0).max(20).default(8),
     maxWebhookCreates: z.number().int().min(1).max(200).default(50),
-    // Enrich a launch once it is at least this old (so the curve has had time to trade) and not older than maxAgeMinutes.
-    enrichAfterSeconds: z.number().int().min(0).max(86_400).default(300),
-    maxAgeMinutes: z.number().int().min(1).max(10_080).default(120),
+    // Check a launch once it is at least this old, recheck non-qualifying ones every recheckMinutes, give up after maxAgeMinutes.
+    enrichAfterSeconds: z.number().int().min(0).max(86_400).default(120),
+    recheckMinutes: z.number().int().min(1).max(1_440).default(10),
+    maxAgeMinutes: z.number().int().min(1).max(10_080).default(60),
   })
   .strict();
 
