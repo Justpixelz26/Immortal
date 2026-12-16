@@ -12,7 +12,8 @@ const Body = z.object({
   name: z.string().trim().min(1).max(32),
   symbol: z.string().trim().min(1).max(10),
   uri: z.string().url().max(200),
-  initialBuySol: z.number().min(0).max(10),
+  // A first buy doesn't fit in one legacy transaction alongside create_v2 (tested on devnet), so launches are create-only.
+  initialBuySol: z.number().min(0).max(0, "A first buy at launch isn't supported yet. Launch first, then buy on Pump.fun.").default(0),
 });
 
 /**

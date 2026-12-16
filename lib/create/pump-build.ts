@@ -2,7 +2,12 @@ import "../server-only.js";
 import { ComputeBudgetProgram, Connection, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { NATIVE_MINT } from "@solana/spl-token";
 import BN from "bn.js";
-import { OnlinePumpSdk, PUMP_SDK, getBuyTokenAmountFromSolAmount } from "@pump-fun/pump-sdk";
+import { createRequire } from "node:module";
+
+// The SDK's ESM build breaks under Node ESM (a dependency imports named exports from CommonJS
+// @coral-xyz/anchor), so load its CommonJS build, which works.
+const require = createRequire(import.meta.url);
+const { OnlinePumpSdk, PUMP_SDK, getBuyTokenAmountFromSolAmount } = require("@pump-fun/pump-sdk") as typeof import("@pump-fun/pump-sdk");
 
 /**
  * Builds the unsigned Pump.fun create_v2 (+ optional first buy) transaction with
