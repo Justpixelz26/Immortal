@@ -1,0 +1,10 @@
+{
+  "name": "immortal-archive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "python3 -m http.server 8080 --directory dist",
+    "check": "node --check dist/app.js && node --check dist/integration.js"
+  }
+}
