@@ -1,0 +1,34 @@
+{
+  "name": "immortal-resurrect",
+  "version": "2.0.0",
+  "description": "Retrieve, verify and revive IMMORTAL Agent DNA (schemaVersion 2.0) from Bitcoin Ordinals or a file. Zero runtime dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "immortal-resurrect": "bin/resurrect.mjs"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "scripts",
+    "README.md",
+    "SPEC.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/esm-extensions.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@scure/base": "2.5.1",
+    "@scure/btc-signer": "2.5.0",
+    "bs58": "6.0.0",
+    "micro-ordinals": "0.4.0",
+    "tweetnacl": "1.0.3",
+    "typescript": "5.9.3"
+  }
+}

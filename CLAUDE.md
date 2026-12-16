@@ -75,3 +75,23 @@ deploy experimental live transaction flows without review.
 Document required env variables in a non-secret `.env.example` once providers
 are selected. Use local environment files and Vercel environment settings for
 actual values. Never commit keys, wallet seed phrases or tokens.
+
+## Backend layout
+
+Binding plan: `docs/ARCHITECTURE.md`. Summary of what exists:
+
+- `api/` — Vercel Functions (Web `GET`/`POST(request)` handlers). Dynamic segments come from
+  file names (`api/agents/[slug]/chat.ts`); read them with `param(req, "/api/agents/:slug/chat", "slug")`
+  from `lib/http.ts`. Wrap bodies in `run()` so config/gate errors become clear responses.
+- `lib/` — server-only (`lib/server-only.ts` guard). `env.ts` validates every variable (zod) and owns
+  network gating (`networks()`, `assertPumpLaunch`, `assertBtcInscribe`). `db.ts` calls Supabase RPCs
+  (`public.immortal_*`, writes need `IMMORTAL_SERVER_SECRET`) or the local dev store. `deps.ts` wires the
+  pure modules (`create/publish.ts`, `association.ts`, `verify.ts`) to real services.
+- `packages/resurrect/` — Agent DNA v2 (canonical bytes, fingerprint, validation, secret scan, legacy 1.0
+  import, inscription retrieval with txid + BIP-341 proof, `buildSystemPrompt`). Zero dependencies.
+- `src/client/` → `dist/vendor/` browser bundles (esbuild). `dist/app.js` and `dist/integration.js` are
+  not wired to them yet.
+- `supabase/migrations/` — 0001/0002 are live; 0003 (associations, research tables) must be reviewed and
+  applied before publish/associate run against Supabase.
+- Tests: `npm test`. Never weaken the security fixes recorded in tests (commitment proof, txid check,
+  keypair/BIP-39 blocking, strict base64, prompt fence, budget reservation, pinned signing domain).
