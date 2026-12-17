@@ -363,17 +363,23 @@ export function createIntegrations(opts = {}) {
     try { return (await vendor.bitcoin()).loadSession(slug, storage); } catch { return null; }
   }
 
+  /** Forgets an unpaid manual inscription (its one-time key is discarded). Only safe before paying. */
+  async function cancelInscription(slug) {
+    try { (await vendor.bitcoin()).clearSession(slug, storage); return true; } catch { return false; }
+  }
+
   /**
    * Step 1 of preservation: connect the Bitcoin wallet and price the reveal. Nothing is paid.
    * Returns a quote plus pay(), which persists the ephemeral key BEFORE asking the wallet to send.
    */
-  async function prepareInscription({ agent, walletId }) {
+  async function prepareInscription({ agent, walletId, receiveAddress = null }) {
     try {
       const nets = await networks();
       const network = nets.bitcoin.network;
       if (!nets.bitcoin.inscriptions) throw new Error("New inscriptions are disabled on this deployment.");
       const b = await vendor.bitcoin();
       const { bytes } = await agentDnaBytes(agent.slug, agent.fingerprint);
+      if (walletId === "manual") return prepareManualInscription({ agent, network, b, bytes, receiveAddress });
       const adapter = b.ADAPTERS[walletId];
       if (!adapter) throw new Error("Unknown Bitcoin wallet.");
       const connected = await adapter.connect(network);
@@ -405,6 +411,34 @@ export function createIntegrations(opts = {}) {
   }
 
   /**
+   * Pay from any wallet (no browser connection): the user sends a plain payment to the one-time
+   * commit address from any Bitcoin wallet app, and continueInscription finds it and reveals.
+   * The ephemeral key is saved before the payment details are shown. The amount shown is rounded
+   * up to the next 1,000 sats so a wallet that takes its fee out of the amount still pays enough;
+   * the reveal returns any clear excess to the user's address.
+   */
+  async function prepareManualInscription({ agent, network, b, bytes, receiveAddress }) {
+    const addr = String(receiveAddress || "").trim();
+    if (!addr) throw new Error("Paste your Bitcoin address first.");
+    if (!b.addressOnNetwork(addr, network)) throw new Error(network === "mainnet" ? "That is not a Bitcoin mainnet address (they start with bc1, 1 or 3)." : `That is not a Bitcoin ${network} address.`);
+    const key = b.generateEphemeralKey();
+    const vsize = b.estimateRevealVsize(key, bytes, network, addr);
+    const api = b.createBtcApi("", f);
+    const fees = await api.fees(network);
+    const q = b.quote(vsize, fees.halfHourFee);
+    const commitAddress = b.revealPayment(key, bytes, network).address;
+    const send = Math.ceil(Number(q.total) / 1000) * 1000 + 1000;
+    const quote = { network, label: b.NETWORK_LABEL[network], revealFee: Number(q.revealFee), postage: Number(q.postage), total: Number(q.total), send, feeRate: q.feeRate, receiveAddress: addr, commitAddress, bytes: bytes.length };
+    const session = {
+      v: 1, slug: agent.slug, network, fingerprint: agent.fingerprint, keyHex: hex(key), commitAddress,
+      amount: q.total.toString(), send, revealFee: q.revealFee.toString(), feeRate: q.feeRate, receiveAddress: addr,
+      wallet: "manual", createdAt: new Date().toISOString(),
+    };
+    b.saveSession(session, storage); // the key is on disk before the payment details are shown
+    return { ok: true, manual: true, quote, session };
+  }
+
+  /**
    * Step 2 (also the resume path): find the commit output, sign and broadcast the reveal with the
    * ephemeral key, then ask the server to read it back from Bitcoin (POST /verify).
    */
@@ -425,7 +459,7 @@ export function createIntegrations(opts = {}) {
           if (!utxo) await sleep(intervalMs);
         }
         if (!utxo) return { ok: false, waiting: true, reason: "The commit payment has not reached the network yet. Your progress is saved; check again in a minute." };
-        const reveal = b.buildReveal({ privKey: b.fromHexKey(s.keyHex), body: bytes, net: s.network, commit: utxo, receiveAddress: s.receiveAddress, fee: BigInt(s.revealFee) });
+        const reveal = b.buildReveal({ privKey: b.fromHexKey(s.keyHex), body: bytes, net: s.network, commit: utxo, receiveAddress: s.receiveAddress, fee: BigInt(s.revealFee), ...(s.wallet === "manual" ? { returnExcess: { feeRate: s.feeRate } } : {}) });
         b.saveSession({ ...s, commitTxid: utxo.txid, commitVout: utxo.vout, revealTxid: reveal.txid, revealHex: reveal.hex }, storage);
         onStep("reveal", { revealTxid: reveal.txid, network: s.network });
         revealTxid = await api.broadcast(s.network, reveal.hex);
@@ -564,7 +598,7 @@ export function createIntegrations(opts = {}) {
     listAgents, getAgent, getResearch, agentDnaBytes, getTreasury,
     listWallets, connectWallet, disconnectWallet, connectedWallet, onWalletChange,
     prepareDNA, lookupMint, checkCreator, publishAgent, associate, launchToken, pendingLaunch, buyToken,
-    btcWallets, inscriptionSession, prepareInscription, continueInscription, verifyInscription,
+    btcWallets, inscriptionSession, cancelInscription, prepareInscription, continueInscription, verifyInscription,
     inscribeDNA: prepareInscription,
     retrieveInscription, importDNAFile, exampleDNA,
     sendAgentMessage, resurrectChat,

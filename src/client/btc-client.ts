@@ -78,7 +78,15 @@ export interface CommitUtxo {
   value: bigint;
 }
 
-/** Builds and signs the reveal. The whole commit output minus the fee goes to receiveAddress. */
+/** Smallest overpayment worth returning as its own output (anything less stays with the inscription). */
+export const RETURN_EXCESS_MIN = 1_000n;
+
+/**
+ * Builds and signs the reveal. The whole commit output minus the fee goes to receiveAddress.
+ * With `returnExcess` (manual payments, which may overpay), anything clearly above fee + postage
+ * goes back to receiveAddress as a second output, so it isn't locked up with the inscription
+ * (which lives on the first output's first sat).
+ */
 export function buildReveal(p: {
   privKey: Uint8Array;
   body: Uint8Array;
@@ -86,13 +94,19 @@ export function buildReveal(p: {
   commit: CommitUtxo;
   receiveAddress: string;
   fee: bigint;
+  returnExcess?: { feeRate: number };
 }): { hex: string; txid: string; vsize: number } {
   const pay = revealPayment(p.privKey, p.body, p.net);
   const out = p.commit.value - p.fee;
   if (out < POSTAGE) throw new Error(`The commit output holds ${p.commit.value} sats, not enough for ${p.fee} sats of fee plus ${POSTAGE} sats of postage`);
   const tx = new btc.Transaction({ customScripts: [ordinals.OutOrdinalReveal] });
   tx.addInput({ ...pay, txid: p.commit.txid, index: p.commit.vout, witnessUtxo: { script: pay.script, amount: p.commit.value } });
-  tx.addOutputAddress(p.receiveAddress, out, signerNetwork(p.net));
+  const extraFee = p.returnExcess ? BigInt(Math.ceil(43 * Math.max(1, p.returnExcess.feeRate))) : 0n;
+  const excess = out - POSTAGE - extraFee;
+  if (p.returnExcess && excess >= RETURN_EXCESS_MIN) {
+    tx.addOutputAddress(p.receiveAddress, POSTAGE, signerNetwork(p.net));
+    tx.addOutputAddress(p.receiveAddress, excess, signerNetwork(p.net));
+  } else tx.addOutputAddress(p.receiveAddress, out, signerNetwork(p.net));
   tx.sign(p.privKey, undefined, new Uint8Array(32));
   tx.finalize();
   return { hex: hex.encode(tx.extract()), txid: tx.id, vsize: tx.vsize };
@@ -138,7 +152,8 @@ export interface InscribeSession {
   fingerprint: string;
   keyHex: string; // ephemeral key: controls only the commit output, until the reveal confirms
   commitAddress: string;
-  amount: string; // sats, decimal string
+  amount: string; // sats, decimal string (smallest payment accepted)
+  send?: number; // manual payments: the rounded-up amount shown to the user
   revealFee: string;
   feeRate: number;
   receiveAddress: string;
