@@ -33,7 +33,9 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
     if (/duplicate key|unique/i.test(t)) throw new Error("duplicate");
     throw new Error(`Registry error ${r.status}: ${t.slice(0, 200)}`);
   }
-  return (await r.json()) as T;
+  // Functions that return void answer 204 / an empty body.
+  const text = await r.text();
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 /* ------------------------------------------------------------- dev store */
