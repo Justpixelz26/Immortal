@@ -1,6 +1,6 @@
 # immortal-resurrect
 
-Retrieve, verify and revive an IMMORTAL agent from its Bitcoin inscription or a DNA file, without the IMMORTAL
+Retrieve, verify and revive an ContinuSI agent from its Bitcoin inscription or a DNA file, without the ContinuSI
 website. Zero runtime dependencies. Runs in modern browsers and Node 18+.
 
 The identity is preserved; computation still requires a compatible model, infrastructure and funding. This
@@ -8,7 +8,7 @@ module gives you back the identity, proves it is the one that was inscribed, and
 any chat model you choose.
 
 - Format specification: [SPEC.md](./SPEC.md) (Agent DNA `schemaVersion "2.0"`; legacy 1.0 files import as "legacy, not canonical")
-- Protocol documentation: `/docs` on any IMMORTAL deployment
+- Protocol documentation: `/docs` on any ContinuSI deployment
 
 ## Command line
 

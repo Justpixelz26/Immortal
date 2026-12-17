@@ -8,7 +8,7 @@ import { getAgentByFingerprint } from "../../lib/db.js";
  * POST /api/btc/broadcast { network, hex }
  * Forwards a signed reveal transaction to the network's Esplora. It is not a general relay: the body
  * must be a well-formed hex transaction, size-limited, whose inscriptions are all valid, canonical
- * IMMORTAL DNA v2 (application/json, no credentials) of a published agent. Mainnet is gated by
+ * ContinuSI DNA v2 (application/json, no credentials) of a published agent. Mainnet is gated by
  * IMMORTAL_BTC_NETWORK=mainnet AND BTC_MAINNET_ENABLED=true.
  */
 export async function POST(req: Request): Promise<Response> {
@@ -34,9 +34,9 @@ export async function POST(req: Request): Promise<Response> {
     if (envs.length === 0) return fail("Only inscription reveal transactions can be broadcast here", 400);
     for (const env of envs) {
       if (!env.contentType || !/^application\/json\s*(;|$)/i.test(env.contentType) || env.contentEncoding)
-        return fail("Only IMMORTAL DNA inscriptions (application/json) can be broadcast here", 400);
+        return fail("Only ContinuSI DNA inscriptions (application/json) can be broadcast here", 400);
       const v = await verifyDnaBytes(env.body);
-      if (!v.ok) return fail("Only valid, canonical IMMORTAL DNA (schemaVersion 2.0) can be broadcast here", 400);
+      if (!v.ok) return fail("Only valid, canonical ContinuSI DNA (schemaVersion 2.0) can be broadcast here", 400);
       if (v.secrets.some((x) => x.severity === "block")) return fail("This DNA contains what looks like a credential, so it will not be broadcast", 400);
       if (!(await getAgentByFingerprint(v.fingerprint))) return fail("Publish this agent before inscribing it: its fingerprint is not in the registry", 400);
     }

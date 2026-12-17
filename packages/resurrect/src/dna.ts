@@ -1,7 +1,7 @@
 /**
- * IMMORTAL Agent DNA — schemaVersion "2.0".
+ * ContinuSI Agent DNA — schemaVersion "2.0".
  *
- * The DNA is a JSON document that keeps the field names of the original IMMORTAL frontend
+ * The DNA is a JSON document that keeps the field names of the original ContinuSI frontend
  * (schemaVersion 1.0) and adds a canonical serialisation. The canonical bytes (see canonicalize)
  * are what gets inscribed on Bitcoin, and the SHA-256 of exactly those bytes is the fingerprint.
  * Zero dependencies; runs in browsers and Node 18+.
@@ -470,7 +470,7 @@ export async function verifyDnaBytes(bytes: Uint8Array, expectedFingerprint?: st
   } catch {
     canonical = false;
   }
-  if (parsed !== null && !canonical) issues.push({ path: "", message: "Bytes are not in canonical form, so the fingerprint is not the IMMORTAL fingerprint of this DNA" });
+  if (parsed !== null && !canonical) issues.push({ path: "", message: "Bytes are not in canonical form, so the fingerprint is not the ContinuSI fingerprint of this DNA" });
   return {
     ok: issues.length === 0 && matchesExpected !== false,
     fingerprint,

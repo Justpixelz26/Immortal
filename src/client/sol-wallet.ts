@@ -140,7 +140,7 @@ export async function signMessageB58(message: string): Promise<string> {
   }
 }
 
-/** A signer for pump-client's signAndSend: the wallet signs; IMMORTAL sends through its RPC proxy. */
+/** A signer for pump-client's signAndSend: the wallet signs; ContinuSI sends through its RPC proxy. */
 export function walletSigner(network: SolNetwork) {
   const { wallet, account } = need();
   const f = wallet.features["solana:signTransaction"];
@@ -157,12 +157,12 @@ export function walletSigner(network: SolNetwork) {
       }
     },
     async sendTransaction(): Promise<string> {
-      throw new Error("Unused: the transaction is signed by the wallet and sent by IMMORTAL.");
+      throw new Error("Unused: the transaction is signed by the wallet and sent by ContinuSI.");
     },
   };
 }
 
-/** Connection through IMMORTAL's server-side RPC proxy (/api/rpc/<network>); no key reaches the browser. */
+/** Connection through ContinuSI's server-side RPC proxy (/api/rpc/<network>); no key reaches the browser. */
 export function rpcConnection(network: SolNetwork, origin = location.origin): Connection {
   return new Connection(`${origin}/api/rpc/${network}`, { commitment: "confirmed", disableRetryOnRateLimit: true });
 }

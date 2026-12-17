@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { BtcNet, SolNetwork } from "./types.js";
 
 /**
- * Every environment variable IMMORTAL reads, validated with zod. Values are read on each call
+ * Every environment variable ContinuSI reads, validated with zod. Values are read on each call
  * (cheap) so tests and `vercel env pull` changes apply without restarts. Secrets never leave
  * this module except to the server code that needs them; /api/health reports only booleans.
  */

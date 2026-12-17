@@ -84,7 +84,7 @@ export async function associateToken(slug: string, raw: unknown, d: AssociateDep
       const proof = await d.verifyLaunch(b.evidence.signature, b.mint, b.wallet, b.network);
       if (!proof.ok) return no(422, proof.reason);
       if (d.isImmortalMetaUri && !d.isImmortalMetaUri(proof.uri, b.mint, proof.name, proof.symbol, b.network))
-        return no(422, "This token was not launched through IMMORTAL. Use verified_creator instead.");
+        return no(422, "This token was not launched through ContinuSI. Use verified_creator instead.");
       if (dna.token.symbol && proof.symbol !== dna.token.symbol) return no(422, `The launched token's symbol is ${proof.symbol}, but the DNA says ${dna.token.symbol}.`);
       token = { name: proof.name, symbol: proof.symbol, image: agent.hasAvatar ? `${d.origin}/api/meta/${b.mint}/image` : null, launchSignature: b.evidence.signature };
     } else {

@@ -6,7 +6,7 @@ import type { SolNetwork } from "../types.js";
 /**
  * Token metadata URIs for Pump.fun launches. The on-chain `uri` must exist before the launch
  * transaction, but the agent is only published after the launch confirms. So the URI carries the
- * token's name/symbol in its query, sealed with a server HMAC: only IMMORTAL can mint a valid one,
+ * token's name/symbol in its query, sealed with a server HMAC: only ContinuSI can mint a valid one,
  * and once the agent is published the route serves the published record instead.
  */
 

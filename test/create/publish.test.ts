@@ -157,7 +157,7 @@ describe("publishAgent (DNA v2)", () => {
   it("launched: the token's metadata URI must have been issued here (L7)", async () => {
     const launched = await dna(newToken("devnet"));
     const r = await publishAgent(await body(launched, { launchSignature: SIG }), deps({ isImmortalMetaUri: () => false }));
-    expect(r).toMatchObject({ ok: false, status: 422, error: expect.stringMatching(/not launched through IMMORTAL/) });
+    expect(r).toMatchObject({ ok: false, status: 422, error: expect.stringMatching(/not launched through ContinuSI/) });
   });
 
   it("maps duplicates to 409", async () => {

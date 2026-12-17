@@ -28,7 +28,7 @@ export async function POST(req: Request): Promise<Response> {
     const e = serverEnv();
     if (!e.heliusWebhookAuth) return fail("The Helius webhook is not configured on this deployment (HELIUS_WEBHOOK_AUTH is missing).", 503);
     if (!webhookAuthorized(req, e.heliusWebhookAuth)) return fail("Unauthorized.", 401);
-    if (!dbConfigured(e)) return fail("The IMMORTAL registry is not configured on this deployment.", 503);
+    if (!dbConfigured(e)) return fail("The ContinuSI registry is not configured on this deployment.", 503);
     let body: unknown;
     try {
       body = JSON.parse(await readBody(req, WEBHOOK_MAX_BYTES));

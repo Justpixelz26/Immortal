@@ -131,7 +131,7 @@ export function checkLaunchTransaction(
   return null;
 }
 
-/** Fetches the unsigned transaction built by IMMORTAL's server, checks it, and adds the mint's signature. */
+/** Fetches the unsigned transaction built by ContinuSI's server, checks it, and adds the mint's signature. */
 export async function buildLaunchTransaction(p: LaunchParams): Promise<{ tx: Transaction; blockhash: string; lastValidBlockHeight: number }> {
   assertLaunchNetwork(p.network);
   if (!p.name || p.name.length > PUMP_NAME_MAX) throw new Error(`Token name must be 1–${PUMP_NAME_MAX} characters.`);

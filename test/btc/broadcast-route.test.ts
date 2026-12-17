@@ -30,7 +30,7 @@ describe("POST /api/btc/broadcast", () => {
     expect(res.status).toBe(200);
     expect(posted.at(-1)).toEqual({ url: "https://mempool.space/signet/api/tx", body: r.hex });
   });
-  it("refuses to relay inscriptions that are not IMMORTAL DNA (L6)", async () => {
+  it("refuses to relay inscriptions that are not ContinuSI DNA (L6)", async () => {
     const n = posted.length;
     const recv = btc.p2tr(btc.utils.pubSchnorr(new Uint8Array(32).fill(9)), undefined, btc.TEST_NETWORK).address!;
     const r = buildReveal({ privKey: generateEphemeralKey(), body: dnaBytes('{"a":1}'), net: "signet", commit: { txid: "cd".repeat(32), vout: 0, value: 5000n }, receiveAddress: recv, fee: 500n });

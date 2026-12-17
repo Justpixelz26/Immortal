@@ -54,8 +54,8 @@ export function signInMessage(p: { wallet: string; nonce: string; purpose: strin
     p.wallet,
     "",
     p.purpose === "publish"
-      ? `Publish an IMMORTAL agent with DNA fingerprint ${p.fingerprint}.`
-      : `Confirm an IMMORTAL action: ${p.purpose}.`,
+      ? `Publish an ContinuSI agent with DNA fingerprint ${p.fingerprint}.`
+      : `Confirm an ContinuSI action: ${p.purpose}.`,
     ...(p.purpose === "publish" && p.token ? [`Token: ${p.token.mint} (Solana ${p.token.network}).`] : []),
     "This signature costs nothing and does not move funds.",
     "",
@@ -79,7 +79,7 @@ export function associationMessage(p: {
     `${p.domain} asks you to sign with your Solana account:`,
     p.wallet,
     "",
-    `Associate IMMORTAL DNA fingerprint ${p.fingerprint}`,
+    `Associate ContinuSI DNA fingerprint ${p.fingerprint}`,
     `with Solana ${p.network} token ${p.mint} as ${p.kind}.`,
     `Evidence: ${ev}.`,
     "This signature costs nothing and does not move funds.",

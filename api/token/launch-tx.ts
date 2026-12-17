@@ -34,7 +34,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!isSolAddress(b.mint) || !isSolAddress(b.user)) return fail("Invalid address.", 422);
     assertPumpLaunch(b.network);
 
-    // The metadata URI must be one IMMORTAL issued for exactly this mint, name and ticker.
+    // The metadata URI must be one ContinuSI issued for exactly this mint, name and ticker.
     let uri: URL;
     try {
       uri = new URL(b.uri);

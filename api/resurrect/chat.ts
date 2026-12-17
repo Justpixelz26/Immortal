@@ -47,7 +47,7 @@ async function chat(req: Request): Promise<Response> {
   const v = await verifyDnaBytes(bytes);
   if (!v.ok || !v.dna) return fail(`This DNA did not verify: ${v.issues[0]?.message ?? "unknown problem"}.`, 422);
   if (v.secrets.some((s) => s.severity === "block"))
-    return fail("This DNA contains what looks like a credential, so IMMORTAL will not run it. You can still run it yourself with the CLI.", 422);
+    return fail("This DNA contains what looks like a credential, so ContinuSI will not run it. You can still run it yourself with the CLI.", 422);
   const dna = v.dna;
 
   try {
@@ -65,7 +65,7 @@ async function chat(req: Request): Promise<Response> {
       req,
       slug: SLUG,
       model,
-      system: buildSystemPrompt(dna, "IMMORTAL Resurrect"),
+      system: buildSystemPrompt(dna, "ContinuSI Resurrect"),
       messages: conv.data.messages,
       temperature: dna.model.temperature,
       maxOutputTokens: Math.min(dna.model.maxOutputTokens, CHAT_LIMITS.maxOutputTokens),
@@ -73,7 +73,7 @@ async function chat(req: Request): Promise<Response> {
       label: "resurrect chat",
     });
   } catch (e) {
-    if (e instanceof DbUnavailable) return fail("The IMMORTAL registry is not configured on this deployment, so usage cannot be metered.", 503);
+    if (e instanceof DbUnavailable) return fail("The ContinuSI registry is not configured on this deployment, so usage cannot be metered.", 503);
     console.error("resurrect chat: failed", e);
     return fail("The agent could not answer. Try again.", 500);
   }

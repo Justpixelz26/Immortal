@@ -19,7 +19,7 @@ async function handle(req: Request): Promise<Response> {
     if (!cronAuthorized(req, secret)) return fail("Unauthorized.", 401);
     const job = param(req, "/api/cron/:job", "job") ?? "";
     if (!(job in CRON_JOBS)) return fail(`Unknown job. Jobs: ${Object.keys(CRON_JOBS).join(", ")}.`, 404);
-    if (!dbConfigured(e)) return fail("The IMMORTAL registry is not configured on this deployment.", 503);
+    if (!dbConfigured(e)) return fail("The ContinuSI registry is not configured on this deployment.", 503);
     const started = Date.now();
     switch (job as CronJob) {
       case "reverify-pending": {

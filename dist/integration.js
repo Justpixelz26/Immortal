@@ -1,4 +1,4 @@
-// IMMORTAL integration adapter: the only boundary between the approved frontend (app.js) and the
+// ContinuSI integration adapter: the only boundary between the approved frontend (app.js) and the
 // real backend (/api/*) plus the browser bundles in ./vendor (Agent DNA v2, Solana, Bitcoin).
 // Truthful statuses only: a local hash is a "Local fingerprint", a stored record is a
 // "Registry copy", and only bytes read back from a confirmed inscription are "Verified on Bitcoin".
@@ -27,7 +27,7 @@ export function preservationLabel(agent) {
 
 /** Text for an association kind (how the token link was proven). */
 export function associationLabel(kind) {
-  return kind === "launched" ? "Launched through IMMORTAL (verified on chain)"
+  return kind === "launched" ? "Launched through ContinuSI (verified on chain)"
     : kind === "verified_creator" ? "Creator verified on chain"
     : kind === "community" ? "Community token (creator not verified)"
     : "Not associated";
@@ -95,7 +95,7 @@ export function createIntegrations(opts = {}) {
         ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(init.json), ...(init.signal ? { signal: init.signal } : {}) }
         : { cache: "no-store", ...init });
     } catch {
-      return { ok: false, status: 0, data: null, error: "Could not reach the IMMORTAL server. Check your connection and try again." };
+      return { ok: false, status: 0, data: null, error: "Could not reach the ContinuSI server. Check your connection and try again." };
     }
     const data = await res.json().catch(() => null);
     if (!res.ok) return { ok: false, status: res.status, data, error: data?.error || (res.status === 404 ? "Not found." : `The server answered ${res.status}.`) };
@@ -140,7 +140,7 @@ export function createIntegrations(opts = {}) {
   /** The exact canonical DNA bytes of a published agent, re-hashed here against the fingerprint. */
   async function agentDnaBytes(slug, fingerprint) {
     let res;
-    try { res = await f(`/api/agents/${encodeURIComponent(slug)}/dna`, { cache: "no-store" }); } catch { throw new Error("Could not reach the IMMORTAL server."); }
+    try { res = await f(`/api/agents/${encodeURIComponent(slug)}/dna`, { cache: "no-store" }); } catch { throw new Error("Could not reach the ContinuSI server."); }
     if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `The server answered ${res.status}.`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { sha256Hex } = await vendor.identity();
@@ -447,7 +447,7 @@ export function createIntegrations(opts = {}) {
 
   /**
    * Reads an inscription straight from Bitcoin in this browser (raw reveal tx, txid check, BIP-341
-   * commitment proof, SHA-256). Falls back to IMMORTAL's read-only relay when direct requests are
+   * commitment proof, SHA-256). Falls back to ContinuSI's read-only relay when direct requests are
    * blocked; the relay cannot alter bytes without failing the txid and commitment checks.
    */
   async function retrieveInscription(id, network = "mainnet") {
@@ -502,7 +502,7 @@ export function createIntegrations(opts = {}) {
     try {
       res = await f(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     } catch {
-      return { ok: false, reason: "Could not reach the IMMORTAL server." };
+      return { ok: false, reason: "Could not reach the ContinuSI server." };
     }
     if (!res.ok) {
       const d = await res.json().catch(() => null);

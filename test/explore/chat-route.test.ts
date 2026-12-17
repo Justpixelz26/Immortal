@@ -273,7 +273,7 @@ describe("chat route: generation", () => {
     expect(opts.temperature).toBe(0.5);
     expect(opts.tools ?? []).toEqual([]);
     const sys = JSON.stringify(opts.prompt);
-    expect(sys).toContain("restored from an IMMORTAL Agent DNA record by IMMORTAL");
+    expect(sys).toContain("restored from an ContinuSI Agent DNA record by ContinuSI");
     expect(sys).toContain("You have no tools, no wallet");
   });
 });

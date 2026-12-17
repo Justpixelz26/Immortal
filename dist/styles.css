@@ -21,3 +21,4 @@
 .status .text-link{font-size:inherit}
 @media(max-width:600px){.nav-wallet{text-align:left}}
 .app-panel .steps+.status{margin-top:12px}
+.wordmark{display:inline-flex;align-items:center;gap:.32em;letter-spacing:-.045em}.wordmark img{width:1.15em;height:1.15em;flex:none;border-radius:50%}

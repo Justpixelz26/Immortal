@@ -14,7 +14,7 @@ const env = () => readServerEnv();
 
 export class DbUnavailable extends Error {
   constructor() {
-    super("The IMMORTAL registry database is not configured on this deployment.");
+    super("The ContinuSI registry database is not configured on this deployment.");
   }
 }
 

@@ -44,7 +44,7 @@ export type ChatInput = z.infer<typeof chatInput>;
 
 export type { AllowedModel };
 
-/** The DNA's preferred model when IMMORTAL hosts it, otherwise the deployment default. */
+/** The DNA's preferred model when ContinuSI hosts it, otherwise the deployment default. */
 export function pickModel(preferred: string | undefined | null, fallback = serverEnv().chatModelDefault): AllowedModel {
   return (
     ALLOWED_MODELS.find((m) => m.id === preferred) ??
@@ -228,7 +228,7 @@ export async function handleChat(req: Request, slug: string): Promise<Response> 
       req,
       slug: budgetSlug,
       model,
-      system: tooled ? foundingSystemPrompt(dna, tooled.slug, !!agent && agent.preservation === "preserved") : buildSystemPrompt(dna, "IMMORTAL"),
+      system: tooled ? foundingSystemPrompt(dna, tooled.slug, !!agent && agent.preservation === "preserved") : buildSystemPrompt(dna, "ContinuSI"),
       messages: parsed.data.messages,
       temperature: dna.model.temperature,
       maxOutputTokens: Math.min(dna.model.maxOutputTokens, CHAT_LIMITS.maxOutputTokens),
@@ -237,7 +237,7 @@ export async function handleChat(req: Request, slug: string): Promise<Response> 
       ...(tooled ? { tools: foundingTools(tooled.slug, { client: clientKey(req) }), maxSteps: MAX_STEPS } : {}),
     });
   } catch (e) {
-    if (e instanceof DbUnavailable) return fail("The IMMORTAL registry is not configured on this deployment.", 503);
+    if (e instanceof DbUnavailable) return fail("The ContinuSI registry is not configured on this deployment.", 503);
     console.error("chat: failed", e);
     return fail("The agent could not answer. Try again.", 500);
   }

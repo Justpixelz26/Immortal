@@ -160,7 +160,7 @@ export async function publishAgent(raw: unknown, deps: PublishDeps): Promise<Pub
         const proof = await deps.verifyLaunch(body.launchSignature, mint, body.wallet, network);
         if (!proof.ok) return bad(422, proof.reason);
         if (deps.isImmortalMetaUri && !deps.isImmortalMetaUri(proof.uri, mint, proof.name, proof.symbol, network))
-          return bad(422, "This token was not launched through IMMORTAL: its metadata address was not issued here. Use an existing-token agent instead.");
+          return bad(422, "This token was not launched through ContinuSI: its metadata address was not issued here. Use an existing-token agent instead.");
         if (dna.token.symbol && proof.symbol !== dna.token.symbol) return bad(422, `The launched token's symbol is ${proof.symbol}, but the DNA says ${dna.token.symbol}.`);
         association = "launched";
         evidence = { type: "launch_tx", signature: body.launchSignature };
