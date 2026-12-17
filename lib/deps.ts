@@ -48,6 +48,7 @@ export function publishDeps(req: Request, domain: string): PublishDeps {
     checkCreator: (mint, wallet, network) => checkCreator(mint, wallet, serverRpc(network)),
     verifyLaunch: (signature, mint, wallet, network) => verifyLaunch({ signature, mint, wallet, rpc: serverRpc(network) }),
     insert: insertAgent,
+    founderWallet: serverEnv().founderWallet,
   };
 }
 

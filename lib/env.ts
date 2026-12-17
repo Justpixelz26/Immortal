@@ -63,6 +63,8 @@ export const EnvSchema = z.object({
   // Oracle X/Twitter data through TwitterAPI.io (off until a key is set). X_PROVIDER_API_KEY is accepted as an alias.
   TWITTERAPI_IO_KEY: optStr,
   X_PROVIDER: optStr,
+  /** The owner's Solana wallet: the only wallet that may publish the founding agents (Genesis, Oracle, Atlas). */
+  FOUNDER_WALLET: optStr,
   X_PROVIDER_API_KEY: optStr,
   ORACLE_SOCIAL_QUERIES_PER_RUN: z
     .string()
@@ -134,6 +136,7 @@ export function serverEnv() {
     heliusWebhookAuth: e.HELIUS_WEBHOOK_AUTH,
     genesisRulesJson: e.GENESIS_RULES,
     atlasDailyLimit: e.ATLAS_DAILY_LIMIT,
+    founderWallet: e.FOUNDER_WALLET || null,
     production: isProduction(e),
     vercel: e.VERCEL === "1",
     oidc: !!e.VERCEL_OIDC_TOKEN,

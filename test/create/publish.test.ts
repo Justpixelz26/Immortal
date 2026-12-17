@@ -3,6 +3,8 @@ import { sealDna, sha256Hex, type AgentDNA } from "../../lib/resurrect.js";
 import { publishAgent, defaultSlug, type PublishDeps } from "../../lib/create/publish.js";
 import type { TokenInfo } from "../../lib/token-info.js";
 import { key } from "./helpers.js";
+import { readFileSync } from "node:fs";
+import { FOUNDING_DNA } from "../../lib/agents/founding.js";
 
 const MINT = key(1);
 const WALLET = key(4);
@@ -163,5 +165,34 @@ describe("publishAgent (DNA v2)", () => {
   it("maps duplicates to 409", async () => {
     const r = await publishAgent(await body(), deps({ insert: async () => { throw new Error("duplicate"); } }));
     expect(r).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("publishAgent: founding agents", () => {
+  const OWNER = key(7);
+  const emblem = (slug: string) => readFileSync(new URL(`../../dist/assets/${slug}.webp`, import.meta.url));
+  const founderBody = (slug: "genesis" | "oracle" | "atlas", wallet = OWNER, d: AgentDNA = structuredClone(FOUNDING_DNA[slug])) => ({
+    dna: d, wallet, nonce: "a".repeat(32), signature: SIG, avatar: { b64: emblem(slug).toString("base64"), mime: "image/webp" },
+  });
+  const mainnet = (over: Partial<PublishDeps> = {}) => deps({ pumpNetwork: "mainnet", pumpLaunchAllowed: true, founderWallet: OWNER, ...over });
+
+  it("lets the owner's wallet publish Genesis under its own name with its exact DNA", async () => {
+    const r = await publishAgent(founderBody("genesis"), mainnet());
+    expect(r).toMatchObject({ ok: true });
+    expect((r as { agent: { slug: string } }).agent.slug).toBe("genesis");
+  });
+
+  it("refuses any other wallet, and refuses everyone when no owner is configured", async () => {
+    expect(await publishAgent(founderBody("oracle", WALLET), mainnet())).toMatchObject({ ok: false, status: 403 });
+    expect(await publishAgent(founderBody("oracle"), mainnet({ founderWallet: null }))).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("refuses a changed founding DNA, and a founding identity under another name", async () => {
+    const changed = structuredClone(FOUNDING_DNA.atlas);
+    changed.instructions += " Also trade for me.";
+    expect(await publishAgent(founderBody("atlas", OWNER, changed), mainnet())).toMatchObject({ ok: false, status: 403 });
+    const copy = structuredClone(FOUNDING_DNA.genesis);
+    copy.name = "Genesis Copy";
+    expect(await publishAgent({ ...founderBody("genesis", WALLET, copy) }, mainnet())).toMatchObject({ ok: false, status: 403, error: expect.stringMatching(/founding agent/) });
   });
 });

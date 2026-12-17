@@ -21,28 +21,31 @@ function key(): Buffer | null {
 
 export const metaSigningAvailable = () => key() !== null;
 
-const payload = (mint: string, net: SolNetwork, name: string, symbol: string) => `${mint}\n${net}\n${name}\n${symbol}`;
+const payload = (mint: string, net: SolNetwork, name: string, symbol: string, slug?: string | null) =>
+  `${mint}\n${net}\n${name}\n${symbol}` + (slug ? `\n${slug}` : "");
 
 function mac(p: string): string | null {
   const k = key();
   return k ? createHmac("sha256", k).update(p).digest("base64url").slice(0, 22) : null;
 }
 
-export function signedMetaUri(origin: string, mint: string, net: SolNetwork, name: string, symbol: string): string | null {
-  const k = mac(payload(mint, net, name, symbol));
+/** `slug` (optional) names the published agent the coin is launched for, so the metadata can show its picture from the start. */
+export function signedMetaUri(origin: string, mint: string, net: SolNetwork, name: string, symbol: string, slug?: string | null): string | null {
+  const k = mac(payload(mint, net, name, symbol, slug));
   if (!k) return null;
-  const q = new URLSearchParams({ n: name, s: symbol, net: net === "mainnet" ? "m" : "d", k });
+  const q = new URLSearchParams({ n: name, s: symbol, net: net === "mainnet" ? "m" : "d", ...(slug ? { a: slug } : {}), k });
   return `${origin}/api/meta/${mint}?${q.toString()}`;
 }
 
-export function verifyMetaQuery(mint: string, q: URLSearchParams): { name: string; symbol: string; network: SolNetwork } | null {
+export function verifyMetaQuery(mint: string, q: URLSearchParams): { name: string; symbol: string; network: SolNetwork; slug: string | null } | null {
   const name = q.get("n") ?? "";
   const symbol = q.get("s") ?? "";
   const network: SolNetwork = q.get("net") === "m" ? "mainnet" : "devnet";
+  const slug = q.get("a") || null;
   const given = q.get("k") ?? "";
-  const want = mac(payload(mint, network, name, symbol));
+  const want = mac(payload(mint, network, name, symbol, slug));
   if (!want || given.length !== want.length) return null;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(want)) ? { name, symbol, network } : null;
+  return timingSafeEqual(Buffer.from(given), Buffer.from(want)) ? { name, symbol, network, slug } : null;
 }
 
 /** Public origin for permanent URIs: the configured site URL, or the request origin in development. */

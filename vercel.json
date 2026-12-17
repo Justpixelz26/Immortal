@@ -26,6 +26,9 @@
     },
     "api/agents/[slug]/verify.ts": {
       "maxDuration": 30
+    },
+    "api/token/buy-tx.ts": {
+      "maxDuration": 20
     }
   },
   "headers": [

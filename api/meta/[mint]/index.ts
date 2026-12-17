@@ -3,6 +3,7 @@ import { isSolAddress } from "../../../lib/wallet-auth.js";
 import { networks } from "../../../lib/env.js";
 import { verifyMetaQuery, publicOrigin } from "../../../lib/create/meta-sign.js";
 import { launchedAgentByMint } from "../../../lib/create/launched-agent.js";
+import { getAgent } from "../../../lib/db.js";
 
 /**
  * GET /api/meta/:mint — Pump-compatible token metadata JSON. Served from the published agent once
@@ -39,6 +40,23 @@ export async function GET(req: Request): Promise<Response> {
     const draft = verifyMetaQuery(mint, url.searchParams);
     if (!draft) return fail("Not found", 404);
     if (draft.network === "mainnet" && !mainnetOk) return fail("Mainnet metadata is disabled on this deployment.", 403);
+    // Between launch and association: the sealed URI may name the published agent the coin is for.
+    const forAgent = draft.slug ? await getAgent(draft.slug).catch(() => null) : null;
+    if (forAgent) {
+      return json(
+        {
+          name: draft.name,
+          symbol: draft.symbol,
+          description: forAgent.summary ?? "",
+          image: forAgent.hasAvatar ? `${origin}/api/avatar/${encodeURIComponent(forAgent.slug)}` : undefined,
+          showName: true,
+          createdOn: origin,
+          website: `${origin}/#/agent/${forAgent.slug}`,
+        },
+        200,
+        { "cache-control": "public, max-age=300" },
+      );
+    }
     return json({ name: draft.name, symbol: draft.symbol, description: "", image, showName: true, createdOn: origin }, 200, { "cache-control": "public, max-age=30" });
   });
 }

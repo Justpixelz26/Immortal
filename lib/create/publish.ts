@@ -12,6 +12,7 @@
  * signature is also the creator's association record.
  */
 import { z } from "zod";
+import { foundingByIdentity, foundingBySlug } from "../agents/founding.js";
 import { sealDna, validateDna, scanSecrets, sha256Hex, DNA_SCHEMA_VERSION, type AgentDNA, type DnaIssue, type SecretFinding } from "../resurrect.js";
 import type { AgentRecord, AssociationEvidence, AssociationRecord, SolNetwork, Association } from "../types.js";
 import type { NewAgent } from "../db.js";
@@ -82,6 +83,8 @@ export interface PublishDeps {
   /** True when a launch's on-chain metadata URI is one this deployment issued for exactly this token. */
   isImmortalMetaUri?(uri: string, mint: string, name: string, symbol: string, network: SolNetwork): boolean;
   insert(a: NewAgent): Promise<AgentRecord>;
+  /** Owner wallet allowed to publish the founding agents under their own names. Unset: nobody can. */
+  founderWallet?: string | null;
 }
 
 export type PublishResult =
@@ -116,9 +119,19 @@ export async function publishAgent(raw: unknown, deps: PublishDeps): Promise<Pub
     return bad(413, (e as Error).message);
   }
   if (dna.lineage.version !== 1 || dna.lineage.parent !== null) return bad(422, "New agents start at lineage version 1 with no parent.");
-  const slug = body.slug ?? defaultSlug(dna);
+  const slug = body.slug ?? foundingByIdentity(dna.identityId)?.slug ?? defaultSlug(dna);
   if (!SLUG_RE.test(slug)) return bad(422, "Could not derive a valid slug from this name. Provide one.");
-  if (isReservedHandle(slug)) return bad(422, `The slug "${slug}" is reserved. Choose another.`);
+  // Founding agents (Genesis, Oracle, Atlas): only the owner's wallet may publish them, only under
+  // their own names and only with their exact original DNA. Their identities can't be reused
+  // elsewhere, because chat gives an agent with a founding identity that founder's data tools.
+  const byIdentity = foundingByIdentity(dna.identityId);
+  const bySlug = foundingBySlug(slug);
+  if (byIdentity || bySlug) {
+    const f = (byIdentity ?? bySlug)!;
+    const exact = f.slug === slug && (await sealDna(f.dna)).fingerprint === sealed.fingerprint;
+    if (!(deps.founderWallet && body.wallet === deps.founderWallet && exact))
+      return bad(403, byIdentity ? "This identity belongs to a ContinuSI founding agent; only its owner can publish it." : `The slug "${slug}" is reserved. Choose another.`);
+  } else if (isReservedHandle(slug)) return bad(422, `The slug "${slug}" is reserved. Choose another.`);
 
   // 2. The avatar must be exactly the image the DNA commits to.
   let avatarB64: string | null = null;

@@ -1,6 +1,6 @@
 import "../server-only.js";
 import { ComputeBudgetProgram, Connection, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
-import { NATIVE_MINT } from "@solana/spl-token";
+import { NATIVE_MINT, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import BN from "bn.js";
 import { createRequire } from "node:module";
 
@@ -48,5 +48,57 @@ export async function buildCreateTransaction(p: {
     txBase64: tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
     lastValidBlockHeight,
     computeUnits,
+  };
+}
+
+/**
+ * Unsigned Pump.fun bonding-curve buy (legacy `buy`, SOL-quoted) for a Token-2022 coin made with
+ * create_v2. Used for a creator's first buy right after launch, as its own transaction because
+ * create_v2 + buy does not fit in one legacy transaction. The wallet signs and pays.
+ */
+export async function buildBuyTransaction(p: {
+  rpc: string;
+  mint: string;
+  user: string;
+  sol: number;
+  slippagePct: number;
+}): Promise<{ txBase64: string; lastValidBlockHeight: number; tokenAmount: string; solLamports: string }> {
+  const connection = new Connection(p.rpc, "confirmed");
+  const mint = new PublicKey(p.mint);
+  const user = new PublicKey(p.user);
+  const solAmount = new BN(Math.round(p.sol * LAMPORTS_PER_SOL));
+  const online = new OnlinePumpSdk(connection);
+  const [global, feeConfig, state] = await Promise.all([online.fetchGlobal(), online.fetchFeeConfig(), online.fetchBuyState(mint, user, TOKEN_2022_PROGRAM_ID)]);
+  if (state.bondingCurve.complete) throw new Error("This coin has left the bonding curve; buy it on a DEX instead.");
+  const amount = getBuyTokenAmountFromSolAmount({
+    global,
+    feeConfig,
+    mintSupply: state.bondingCurve.tokenTotalSupply,
+    bondingCurve: state.bondingCurve,
+    amount: solAmount,
+    quoteMint: NATIVE_MINT,
+    quoteTransferFee: state.quoteTransferFee,
+  });
+  const ixs = await PUMP_SDK.buyInstructions({
+    global,
+    bondingCurveAccountInfo: state.bondingCurveAccountInfo,
+    bondingCurve: state.bondingCurve,
+    associatedUserAccountInfo: state.associatedUserAccountInfo,
+    mint,
+    user,
+    amount,
+    solAmount,
+    slippage: p.slippagePct,
+    tokenProgram: TOKEN_2022_PROGRAM_ID,
+  });
+  const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), ...ixs);
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+  tx.feePayer = user;
+  tx.recentBlockhash = blockhash;
+  return {
+    txBase64: tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
+    lastValidBlockHeight,
+    tokenAmount: amount.toString(),
+    solLamports: solAmount.toString(),
   };
 }

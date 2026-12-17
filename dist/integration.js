@@ -227,14 +227,14 @@ export function createIntegrations(opts = {}) {
   }
 
   /** Publishes a sealed DNA: nonce → wallet signs the exact message → POST /api/agents. */
-  async function publishAgent({ dna, fingerprint, onStep = () => {} }) {
+  async function publishAgent({ dna, fingerprint, avatar = null, slug = null, onStep = () => {} }) {
     try {
       const w = needWallet();
       onStep("nonce");
       const token = dna.token.mint ? { mint: dna.token.mint, network: dna.token.network } : null;
       const { nonce, signature } = await signNonce({ wallet: w.address, purpose: "publish", fingerprint, token });
       onStep("signed");
-      const r = await call("/api/agents", { json: { dna, wallet: w.address, nonce, signature } });
+      const r = await call("/api/agents", { json: { dna, wallet: w.address, nonce, signature, ...(avatar ? { avatar } : {}), ...(slug ? { slug } : {}) } });
       if (!r.ok) return { ok: false, reason: r.error, issues: r.data?.issues, secrets: r.data?.secrets, status: r.status };
       onStep("published");
       return { ok: true, agent: r.data.agent, association: r.data.association };
@@ -292,7 +292,7 @@ export function createIntegrations(opts = {}) {
           writeLaunch(agent.slug, saved);
         }
         out.mint = saved.mint;
-        const meta = await call("/api/meta", { json: { mint: saved.mint, network, name, symbol } });
+        const meta = await call("/api/meta", { json: { mint: saved.mint, network, name, symbol, slug: agent.slug } });
         if (!meta.ok) throw new Error(meta.error);
         onStep("sign");
         const sent = await s.signAndSend({ connection, network, user: new s.PublicKey(w.address), mintSecret: saved.secret, name, symbol, uri: meta.data.uri, initialBuySol }, s.walletSigner(network));
@@ -313,6 +313,38 @@ export function createIntegrations(opts = {}) {
       storage?.removeItem(launchKey(agent.slug));
       onStep("associated");
       return { ...out, ok: true, confirmed: true, agent: a.agent, association: a.association };
+    } catch (e) {
+      let reason = e?.message || String(e);
+      try { reason = (await vendor.solana()).launchErrorText(e); } catch { /* keep */ }
+      return { ...out, reason };
+    }
+  }
+
+  /**
+   * A bonding-curve buy from the connected wallet (used for the creator's first buy right after
+   * launch). The server builds it, this browser checks every instruction, the wallet signs and pays.
+   * Steps: prepare → sign → sent (signature) → confirmed. Never reports success before confirmation.
+   */
+  async function buyToken({ mint, sol, slippagePct = 3, onStep = () => {} }) {
+    const out = { ok: false, signature: null, network: null };
+    try {
+      const w = needWallet();
+      const nets = await networks();
+      const network = nets.pump.network;
+      out.network = network;
+      if (!nets.pump.launches) throw new Error("Buys are disabled on this deployment.");
+      const s = await vendor.solana();
+      s.setLaunchGate({ network, launches: nets.pump.launches });
+      const connection = s.rpcConnection(network);
+      onStep("prepare");
+      onStep("sign");
+      const sent = await s.buyWithWallet({ connection, network, user: new s.PublicKey(w.address), mint: new s.PublicKey(mint), sol: Number(sol), slippagePct }, s.walletSigner(network));
+      out.signature = sent.signature;
+      onStep("sent", { signature: sent.signature, network });
+      const c = await s.confirmLaunch(connection, sent.signature, { blockhash: sent.blockhash, lastValidBlockHeight: sent.lastValidBlockHeight });
+      if (c.state !== "confirmed") return { ...out, reason: c.reason, failed: c.state === "failed" };
+      onStep("confirmed", { signature: sent.signature, network });
+      return { ...out, ok: true };
     } catch (e) {
       let reason = e?.message || String(e);
       try { reason = (await vendor.solana()).launchErrorText(e); } catch { /* keep */ }
@@ -531,7 +563,7 @@ export function createIntegrations(opts = {}) {
     health, networks,
     listAgents, getAgent, getResearch, agentDnaBytes, getTreasury,
     listWallets, connectWallet, disconnectWallet, connectedWallet, onWalletChange,
-    prepareDNA, lookupMint, checkCreator, publishAgent, associate, launchToken, pendingLaunch,
+    prepareDNA, lookupMint, checkCreator, publishAgent, associate, launchToken, pendingLaunch, buyToken,
     btcWallets, inscriptionSession, prepareInscription, continueInscription, verifyInscription,
     inscribeDNA: prepareInscription,
     retrieveInscription, importDNAFile, exampleDNA,

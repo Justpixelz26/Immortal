@@ -208,3 +208,79 @@ export function launchErrorText(e: unknown): string {
   if (/Failed to fetch|NetworkError|fetch failed/i.test(m)) return "Could not reach the Solana network. Check your connection and try again.";
   return m.length > 240 ? `${m.slice(0, 240)}…` : m;
 }
+
+/* ------------------------------------------------------------------ first buy after launch */
+
+export interface BuyParams {
+  connection: Connection;
+  network: "mainnet" | "devnet";
+  user: PublicKey;
+  mint: PublicKey;
+  sol: number;
+  slippagePct: number;
+}
+
+/** Largest max_sol_cost (lamports) the wallet may approve for a buy of `sol` at `slippagePct`. */
+export function maxBuyLamportsAt(sol: number, slippagePct: number): bigint {
+  const lamports = BigInt(Math.round(Math.max(0, sol) * 1e9));
+  const bps = BigInt(Math.round(Math.min(Math.max(slippagePct, 0), 5) * 100));
+  return lamports + (lamports * bps) / BigInt(10_000) + BigInt(1);
+}
+
+/**
+ * Checks a server-built buy before the wallet signs it. Exact shape only:
+ *  1. one ComputeBudget setComputeUnitLimit,
+ *  2. optionally the idempotent Token-2022 associated account for this wallet and mint,
+ *  3. one Pump `buy` for this mint by this wallet, delivering to this wallet's account, whose
+ *     max_sol_cost is at most the amount chosen plus the chosen slippage.
+ */
+export function checkBuyTransaction(tx: Transaction, p: { user: PublicKey; mint: PublicKey; sol: number; slippagePct: number }): string | null {
+  const ixs = tx.instructions;
+  if (ixs.length !== 2 && ixs.length !== 3) return "The transaction does not have the expected steps.";
+  const cb = ixs[0];
+  if (cb.programId.toBase58() !== COMPUTE_BUDGET || cb.data.length !== 5 || cb.data[0] !== 2) return "The first step is not a compute limit.";
+  if (new DataView(cb.data.buffer, cb.data.byteOffset, 5).getUint32(1, true) > MAX_COMPUTE_UNITS) return "The compute limit is out of range.";
+  const [ownAta] = PublicKey.findProgramAddressSync([p.user.toBuffer(), new PublicKey(TOKEN_2022).toBuffer(), p.mint.toBuffer()], new PublicKey(ATA_PROGRAM));
+  if (ixs.length === 3) {
+    const k = ixs[1].keys;
+    if (
+      ixs[1].programId.toBase58() !== ATA_PROGRAM || ixs[1].data.length !== 1 || ixs[1].data[0] !== 1 || k.length !== 6 ||
+      !k[0].pubkey.equals(p.user) || !k[1].pubkey.equals(ownAta) || !k[2].pubkey.equals(p.user) || !k[3].pubkey.equals(p.mint) ||
+      k[4].pubkey.toBase58() !== SYSTEM || k[5].pubkey.toBase58() !== TOKEN_2022
+    )
+      return "The token account step is not for your wallet and this token.";
+  }
+  const buy = ixs[ixs.length - 1];
+  if (buy.programId.toBase58() !== PUMP_PROGRAM || !disc(buy.data, BUY_DISC) || buy.data.length < 24 || buy.data.length > 26) return "The transaction contains an unexpected Pump.fun instruction.";
+  if (!buy.keys[2]?.pubkey.equals(p.mint) || !buy.keys[6]?.pubkey.equals(p.user) || !buy.keys[6].isSigner) return "The buy is not for this token and your wallet.";
+  if (!buy.keys[5]?.pubkey.equals(ownAta)) return "The buy would deliver tokens to another account.";
+  const maxSol = new DataView(buy.data.buffer, buy.data.byteOffset, buy.data.byteLength).getBigUint64(16, true);
+  if (maxSol > maxBuyLamportsAt(p.sol, p.slippagePct)) return "The buy could spend more SOL than you chose.";
+  const signers = tx.instructions.flatMap((ix) => ix.keys.filter((k) => k.isSigner).map((k) => k.pubkey.toBase58()));
+  if (signers.some((s) => s !== p.user.toBase58())) return "The transaction asks for a signature other than yours.";
+  return null;
+}
+
+/** Fetches the server-built buy, checks it, and has the wallet sign; ContinuSI sends it. */
+export async function buyWithWallet(p: BuyParams, wallet: WalletSigner): Promise<{ signature: string; blockhash: string; lastValidBlockHeight: number }> {
+  assertLaunchNetwork(p.network);
+  if (!(p.sol > 0) || p.sol > 10) throw new Error("Choose an amount above 0 and up to 10 SOL.");
+  const r = await fetch("/api/token/buy-tx", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mint: p.mint.toBase58(), user: p.user.toBase58(), network: p.network, sol: p.sol, slippagePct: p.slippagePct }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error ?? "Could not prepare the buy.");
+  const tx = Transaction.from(Uint8Array.from(atob(j.txBase64), (c) => c.charCodeAt(0)));
+  const problem = checkBuyTransaction(tx, p);
+  if (problem) throw new Error(`Refused to sign: ${problem}`);
+  const { blockhash, lastValidBlockHeight } = await p.connection.getLatestBlockhash("confirmed");
+  tx.recentBlockhash = blockhash;
+  tx.signatures = [];
+  tx.feePayer = p.user;
+  if (!wallet.signTransaction) throw new Error("This wallet cannot sign transactions for review.");
+  const signed = await wallet.signTransaction(tx);
+  const signature = await p.connection.sendRawTransaction(signed.serialize(), { preflightCommitment: "confirmed", maxRetries: 3 });
+  return { signature, blockhash, lastValidBlockHeight };
+}
